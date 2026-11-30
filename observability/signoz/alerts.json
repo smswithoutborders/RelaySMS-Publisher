@@ -20,7 +20,7 @@
               ],
               "disabled": false,
               "filter": {
-                "expression": "service.name LIKE 'relaysms-publisher-%' AND severity_number >= 17"
+                "expression": "service.name LIKE 'relaysms-publisher-%' AND severity_number >= 17 AND body NOT LIKE 'Failed to export %'"
               },
               "groupBy": [
                 {
@@ -62,6 +62,86 @@
       "kind": "rolling",
       "spec": {
         "evalWindow": "5m0s",
+        "frequency": "1m"
+      }
+    },
+    "schemaVersion": "v2alpha1",
+    "notificationSettings": {
+      "groupBy": [
+        "service.name"
+      ],
+      "usePolicy": false,
+      "newGroupEvalDelay": "0s",
+      "renotify": {
+        "enabled": false,
+        "interval": "30m",
+        "alertStates": []
+      }
+    }
+  },
+  {
+    "alert": "Telemetry export failures",
+    "alertType": "LOGS_BASED_ALERT",
+    "ruleType": "threshold_rule",
+    "condition": {
+      "compositeQuery": {
+        "queries": [
+          {
+            "type": "builder_query",
+            "spec": {
+              "name": "A",
+              "stepInterval": 0,
+              "signal": "logs",
+              "source": "",
+              "aggregations": [
+                {
+                  "expression": "count()"
+                }
+              ],
+              "disabled": false,
+              "filter": {
+                "expression": "service.name LIKE 'relaysms-publisher-%' AND body LIKE 'Failed to export %'"
+              },
+              "groupBy": [
+                {
+                  "name": "service.name"
+                }
+              ],
+              "legend": ""
+            }
+          }
+        ],
+        "panelType": "graph",
+        "queryType": "builder"
+      },
+      "alertOnAbsent": false,
+      "absentFor": 0,
+      "seasonality": "",
+      "selectedQueryName": "A",
+      "thresholds": {
+        "kind": "basic",
+        "spec": [
+          {
+            "name": "warning",
+            "target": 10,
+            "targetUnit": "",
+            "recoveryTarget": null,
+            "matchType": "in_total",
+            "op": "above",
+            "channels": []
+          }
+        ]
+      }
+    },
+    "annotations": {
+      "summary": "Telemetry exports from $service.name failed in 15 minutes: {{$value}}. Check the memory and logs of the SigNoz ingester and ClickHouse.",
+      "description": "Telemetry exports from $service.name failed in 15 minutes: {{$value}}. Check the memory and logs of the SigNoz ingester and ClickHouse."
+    },
+    "disabled": false,
+    "evaluation": {
+      "kind": "rolling",
+      "spec": {
+        "evalWindow": "15m0s",
         "frequency": "1m"
       }
     },

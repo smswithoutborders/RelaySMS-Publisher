@@ -194,6 +194,7 @@ For email, set Type to Email and fill in To. SigNoz needs an [SMTP relay and Fro
 | Rule | Type | Aggregation | Group By | Match and window | Severity and threshold |
 | --- | --- | --- | --- | --- | --- |
 | [Publisher errors](#publisher-errors) | Log-based | `count()` | `service.name` | IN TOTAL, 5 minutes | critical, 0 |
+| [Telemetry export failures](#telemetry-export-failures) | Log-based | `count()` | `service.name` | IN TOTAL, 15 minutes | warning, 10 |
 | [Publish failure spike](#publish-failure-spike) | Trace-based | `count()` | `publication.failure_reason` | IN TOTAL, 15 minutes | warning, 10 |
 | [Refused requests](#refused-requests) | Log-based | `count()` | `service.name` | IN TOTAL, 15 minutes | warning, 20 |
 | [Slow requests](#slow-requests) | Trace-based | `p95(duration_nano)` | `service.name`, `name` | AT LEAST ONCE, 15 minutes | warning, 5 seconds |
@@ -206,13 +207,27 @@ The warning thresholds are starting points. Raise any that the rule's chart pass
 Errors from the services and their adapters. Most senders' mistakes, such as a payload that doesn't decrypt, log as warnings and don't count.
 
 ```text
-service.name LIKE 'relaysms-publisher-%' AND severity_number >= 17
+service.name LIKE 'relaysms-publisher-%' AND severity_number >= 17 AND body NOT LIKE 'Failed to export %'
 ```
 
 Message:
 
 ```text
 Errors logged by $service.name in 5 minutes: {{$value}}. Read the related logs.
+```
+
+#### Telemetry export failures
+
+Errors the services log when they can't send traces, metrics or logs to SigNoz, such as while ClickHouse is out of memory. They're sent with the other logs, so they can arrive late.
+
+```text
+service.name LIKE 'relaysms-publisher-%' AND body LIKE 'Failed to export %'
+```
+
+Message:
+
+```text
+Telemetry exports from $service.name failed in 15 minutes: {{$value}}. Check the memory and logs of the SigNoz ingester and ClickHouse.
 ```
 
 #### Publish failure spike
