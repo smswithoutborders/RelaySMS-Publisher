@@ -4,6 +4,8 @@ Self-hosted tracing, metrics and log export (SigNoz) and uptime monitoring (Upti
 
 ## Set up
 
+Leave about 8 GB of memory for SigNoz, up to 6 GB of it for ClickHouse.
+
 During install:
 
 ```bash

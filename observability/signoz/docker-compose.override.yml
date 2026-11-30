@@ -19,7 +19,7 @@ services:
       - no-new-privileges:true
 
   relaysms-publisher-signoz-telemetrystore-clickhouse-0-0:
-    mem_limit: 3g
-    mem_reservation: 1g
+    mem_limit: 6g
+    mem_reservation: 2g
     security_opt:
       - no-new-privileges:true
