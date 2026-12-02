@@ -147,7 +147,7 @@ def test_the_guide_matches_the_rule(rule):
     [threshold] = rule["condition"]["thresholds"]["spec"]
 
     section = GUIDE.split(f"#### {rule['alert']}\n")[1].partition("\n#")[0]
-    assert query["spec"]["filter"]["expression"] in section
+    assert f"```text\n{query['spec']['filter']['expression']}\n```" in section
     assert rule["annotations"]["description"] in section
 
     group_by = [field["name"] for field in query["spec"]["groupBy"]]

@@ -35,6 +35,17 @@ def _drop_task_arguments(record: logging.LogRecord) -> bool:
 for _name in ("celery.worker.strategy", "celery.app.trace"):
     logging.getLogger(_name).addFilter(_drop_task_arguments)
 
+_HEARTBEAT_TASK = "tasks.heartbeat_task.ping_worker_heartbeat"
+
+
+def _drop_heartbeat_info(record: logging.LogRecord) -> bool:
+    """Leaves out every INFO line Celery logs for the heartbeat task."""
+    return record.levelno != logging.INFO or _HEARTBEAT_TASK not in record.getMessage()
+
+
+for _name in ("celery.beat", "celery.worker.strategy", "celery.app.trace"):
+    logging.getLogger(_name).addFilter(_drop_heartbeat_info)
+
 
 def _ensure_db_dir(path: str) -> None:
     Path(path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
@@ -95,7 +106,7 @@ def make_celery() -> Celery:
     }
     if celery.worker_heartbeat_url:
         beat_schedule["worker-heartbeat"] = {
-            "task": "tasks.heartbeat_task.ping_worker_heartbeat",
+            "task": _HEARTBEAT_TASK,
             "schedule": 60.0,
         }
 
