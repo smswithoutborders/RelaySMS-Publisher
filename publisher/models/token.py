@@ -5,11 +5,12 @@ import datetime
 import secrets
 from typing import Any
 
-from sqlalchemy import BigInteger, Index, SmallInteger, String, func, select
+from sqlalchemy import BigInteger, Index, SmallInteger, String, case, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 
 from publisher.db import Base
 from publisher.db.types import EncryptedJSON, utc_now
+from publisher.models.platform_adapter import PROTOCOL_NAMES
 from publisher.models.token_hash import TokenHash
 
 
@@ -83,3 +84,27 @@ def count_for_platform(session: Session, platform: str, proto_id: int) -> int:
         )
         or 0
     )
+
+
+def count_linked(
+    session: Session, active_since: datetime.datetime
+) -> list[dict[str, Any]]:
+    """Tokens per platform and protocol, and how many were used since active_since."""
+    active = func.sum(case((TokenHash.last_used_at >= active_since, 1), else_=0))
+    linked = func.count(Token.id).label("linked")
+    stmt = (
+        select(Token.platform, Token.proto_id, linked, active.label("active"))
+        .outerjoin(Token.token_hash)
+        .group_by(Token.platform, Token.proto_id)
+        .order_by(linked.desc(), Token.platform, Token.proto_id)
+    )
+    return [
+        {
+            "platform_name": row.platform,
+            "protocol": PROTOCOL_NAMES[row.proto_id],
+            "linked": row.linked,
+            # MySQL returns SUM as a Decimal.
+            "active": int(row.active),
+        }
+        for row in session.execute(stmt)
+    ]

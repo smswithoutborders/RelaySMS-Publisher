@@ -23,6 +23,7 @@ from publisher.models.platform_adapter import (
     PlatformAdapter,
 )
 from publisher.models.publication_stats import PublicationStats
+from publisher.models.token_stats import TokenEvent, TokenStats
 from publisher.platforms.manager import adapter_id
 
 PLATFORMS = ("gmail", "twitter", "telegram", "slack", "bluesky", "mastodon")
@@ -40,6 +41,7 @@ FAILURE_REASONS = (
 )
 REJECTION_REASONS = ("protocol_not_allowed", "offline_tag_invalid")
 UNPUBLISHED_RATE = 0.2
+UNLINKED_RATE = 0.3
 DISABLED_RATE = 0.1
 BATCH_SIZE = 1000
 # name, display name, protocol, category (0 email, 1 message, 2 text).
@@ -67,6 +69,19 @@ def _random_stat(now: datetime.datetime, days: int) -> dict:
         ),
         country_code=random.choice(COUNTRIES),
         failure_reason=reason,
+        created_at=now - datetime.timedelta(seconds=random.uniform(0, days * 86400)),
+    )
+
+
+def _random_token_event(now: datetime.datetime, days: int) -> dict:
+    name, _, proto_id, _ = random.choice(ADAPTERS)
+    event = TokenEvent.LINKED
+    if random.random() < UNLINKED_RATE:
+        event = random.choice((TokenEvent.REVOKED, TokenEvent.EXPIRED))
+    return dict(
+        platform_name=name,
+        protocol=PROTOCOL_NAMES[proto_id],
+        event=event,
         created_at=now - datetime.timedelta(seconds=random.uniform(0, days * 86400)),
     )
 
@@ -104,6 +119,25 @@ def stats(count, days):
             db.execute(insert(PublicationStats), rows)
 
     click.echo(f"Added {count} publication stats over the last {days} days.")
+
+
+@cli.command()
+@click.option("--count", default=500, show_default=True, help="Rows to add.")
+@click.option(
+    "--days", default=90, show_default=True, help="Spread rows over the last N days."
+)
+def tokens(count, days):
+    """Add random token stats: tokens linked, revoked and expired."""
+    now = utc_now()
+    with get_session() as db:
+        for start in range(0, count, BATCH_SIZE):
+            rows = [
+                _random_token_event(now, days)
+                for _ in range(min(BATCH_SIZE, count - start))
+            ]
+            db.execute(insert(TokenStats), rows)
+
+    click.echo(f"Added {count} token stats over the last {days} days.")
 
 
 @cli.command()

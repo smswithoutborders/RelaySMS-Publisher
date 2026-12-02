@@ -11,7 +11,9 @@ from publisher.db import get_session
 from publisher.gateway_clients import manager
 from publisher.models import gateway_client
 from publisher.models import platform_adapter as platform_adapters
+from publisher.models.platform_adapter import PROTOCOL_NAMES
 from publisher.models.publication_stats import PublicationStats
+from publisher.models.token_stats import TokenEvent, TokenStats
 
 pytestmark = pytest.mark.usefixtures("test_db", "fast_hasher")
 
@@ -30,6 +32,22 @@ def test_stats_adds_realistic_rows_in_batches(monkeypatch):
         (row.status == "rejected") == (row.failure_reason in seed.REJECTION_REASONS)
         for row in rows
     )
+    times = [row.created_at for row in rows]
+    assert max(times) - min(times) <= datetime.timedelta(days=3)
+
+
+def test_tokens_adds_rows_for_seeded_adapters(monkeypatch):
+    monkeypatch.setattr(seed, "BATCH_SIZE", 7)
+
+    result = CliRunner().invoke(seed.cli, ["tokens", "--count", "30", "--days", "3"])
+
+    assert result.exit_code == 0, result.output
+    with get_session() as db:
+        rows = db.query(TokenStats).all()
+    assert len(rows) == 30
+    adapters = {(name, PROTOCOL_NAMES[proto]) for name, _, proto, _ in seed.ADAPTERS}
+    assert {(row.platform_name, row.protocol) for row in rows} <= adapters
+    assert {row.event for row in rows} <= set(TokenEvent)
     times = [row.created_at for row in rows]
     assert max(times) - min(times) <= datetime.timedelta(days=3)
 

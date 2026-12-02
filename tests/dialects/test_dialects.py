@@ -21,12 +21,12 @@ from lib_relaysms_payload_specs.generated import relaysms_spec_payload as rrs
 from publisher import credentials, db, keys, publications
 from publisher.credentials import CredentialConflictError, CredentialExistsError
 from publisher.db import Base, pagination
-from publisher.models import audit_event, publication_stats
+from publisher.models import audit_event, publication_stats, token_stats
 from publisher.models import platform_adapter_job as jobs
 from publisher.models import token as tokens
 from publisher.models import token_hash as token_hashes
 from publisher.models.audit_event import AuditAction
-from publisher.models.credential import ALL_SCOPES
+from publisher.models.credential import ALL_SCOPES, Scope
 from publisher.models.payload_segment import PayloadSegment
 from publisher.models.payload_session import PayloadSession
 from publisher.models.platform_adapter import PlatformAdapter
@@ -34,7 +34,7 @@ from publisher.models.publication_stats import PublicationStats, StatsFilters
 from publisher.models.server_identity_key import get_private_key, get_public_keys
 from publisher.models.token import Token
 from publisher.models.token_hash import TokenHash
-from tests.helpers import can_log_in, create_credential
+from tests.helpers import can_log_in, create_credential, link_account
 
 # tests/summary.py groups this module's results by database.
 SUMMARY_BY = "dialect"
@@ -249,6 +249,50 @@ def test_tokens_are_stored_encrypted_and_found_by_hash():
             )
         ).one()
         assert found.token_id == token_pk
+
+
+def test_token_stats_migration_backfills_links_and_grants_administrators(
+    alembic_config, fast_hasher
+):
+    command.downgrade(alembic_config, "021")
+    token_pk = link_account("gmail", 0)
+    with db.get_session() as session:
+        linked_at = session.get_one(Token, token_pk).created_at
+    create_credential("admin", ALL_SCOPES - {Scope.STATS_TOKENS_READ})
+    create_credential("analyst", ["creds:read"])
+
+    command.upgrade(alembic_config, "head")
+
+    with db.get_session() as session:
+        [row] = session.scalars(select(token_stats.TokenStats)).all()
+        assert (row.platform_name, row.protocol, row.event) == (
+            "gmail",
+            "oauth2",
+            "linked",
+        )
+        assert row.created_at.replace(tzinfo=None) == linked_at.replace(tzinfo=None)
+        assert credentials.get_or_raise(session, "admin").is_administrator
+        assert Scope.STATS_TOKENS_READ not in (
+            credentials.get_or_raise(session, "analyst").scopes
+        )
+
+
+def test_linked_tokens_count_the_ones_used_since():
+    with db.get_session() as session:
+        for days_ago in (1, 40, None):
+            token = tokens.create(session, "gmail", 0, 0, {"account_id": "a"})
+            token_hash, _ = token_hashes.create(session, token.id)
+            if days_ago is not None:
+                token_hash.last_used_at = at(2026, 3, 31) - datetime.timedelta(
+                    days=days_ago
+                )
+        session.flush()
+
+        groups = tokens.count_linked(session, at(2026, 3, 1))
+
+    assert groups == [
+        {"platform_name": "gmail", "protocol": "oauth2", "linked": 3, "active": 1}
+    ]
 
 
 def test_server_identity_keys_round_trip():

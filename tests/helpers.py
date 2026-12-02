@@ -13,6 +13,7 @@ from publisher.models.credential import ALL_SCOPES, Scope
 from publisher.models.platform_adapter import PROTOCOL_NAMES, PlatformAdapter
 from publisher.models.token import create as create_token
 from publisher.models.token_hash import create as create_token_hash
+from publisher.models.token_stats import TokenStats
 
 USERNAME = "ops"
 
@@ -63,6 +64,13 @@ def link_account(platform: str, proto_id: int) -> int:
         )
         create_token_hash(session, token.id)
         return token.id
+
+
+def token_events() -> list[tuple[str, str, str]]:
+    """Recorded token events as (platform, protocol, event), oldest first."""
+    with db.get_session() as session:
+        rows = session.query(TokenStats).order_by(TokenStats.id)
+        return [(r.platform_name, r.protocol, r.event) for r in rows]
 
 
 def basic_auth(username: str, password: str) -> dict[str, str]:

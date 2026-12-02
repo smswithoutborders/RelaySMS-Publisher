@@ -23,16 +23,20 @@ from publisher.api.rest.v1.params import (
     page_link,
 )
 from publisher.api.rest.v1.schemas import (
+    LinkedTokens,
+    LinkedTokensGroup,
     PublicationStatsPage,
-    PublicationStatsSummary,
-    PublicationStatsSummaryGroup,
     StatsGroupBy,
     StatsInterval,
+    StatsSummary,
+    StatsSummaryGroup,
+    TokenStatsGroupBy,
+    TokenStatsPage,
 )
 from publisher.config import TraceLinksConfig
 from publisher.db import get_db, pagination
-from publisher.db.types import utc_now
-from publisher.models import publication_stats
+from publisher.db.types import as_utc, utc_now
+from publisher.models import publication_stats, token, token_stats
 from publisher.models.credential import Scope
 
 router = APIRouter(prefix="/stats", tags=["Stats"])
@@ -44,6 +48,16 @@ trace_links = TraceLinksConfig.get()
 
 def _trace_link(template: str | None, trace_id: str) -> str | None:
     return template.replace("{trace_id}", trace_id) if template else None
+
+
+def _summary_range(
+    since: datetime.datetime | None, until: datetime.datetime | None
+) -> tuple[datetime.datetime, datetime.datetime]:
+    until = until or utc_now()
+    since = since or until - STATS_SUMMARY_DEFAULT_WINDOW
+    if since >= until:
+        raise HTTPException(status_code=400, detail="'since' must be before 'until'.")
+    return since, until
 
 
 def stats_filters(
@@ -138,7 +152,7 @@ def list_publication_stats(
 
 @router.get(
     "/publications/summary",
-    response_model=PublicationStatsSummary,
+    response_model=StatsSummary,
     summary="Summarize publications",
     responses=error_responses(
         {
@@ -159,7 +173,7 @@ def summarize_publication_stats(
         None, description="Also group by period start, in UTC. Weeks start Monday."
     ),
     db: Session = Depends(get_db),
-) -> PublicationStatsSummary:
+) -> StatsSummary:
     """Counts per group (last 30 days by default). Scope: stats:publications:read.
 
     Grouping by `failure_reason` also needs stats:publications:reasons. Groups sort by
@@ -169,10 +183,7 @@ def summarize_publication_stats(
     if "failure_reason" in columns or filters.trace_id:
         require_scopes(context, Scope.STATS_PUBLICATIONS_REASONS)
     unit = interval.value if interval else None
-    until = filters.until or utc_now()
-    since = filters.since or until - STATS_SUMMARY_DEFAULT_WINDOW
-    if since >= until:
-        raise HTTPException(status_code=400, detail="'since' must be before 'until'.")
+    since, until = _summary_range(filters.since, filters.until)
 
     groups = publication_stats.summarize(
         db,
@@ -180,10 +191,128 @@ def summarize_publication_stats(
         filters=dataclasses.replace(filters, since=since, until=until),
         interval=unit,
     )
-    return PublicationStatsSummary(
+    return StatsSummary(
         since=since,
         until=until,
         interval=interval,
         total=sum(group["count"] for group in groups),
-        groups=[PublicationStatsSummaryGroup.model_validate(g) for g in groups],
+        groups=[StatsSummaryGroup.model_validate(g) for g in groups],
+    )
+
+
+def token_filters(
+    event: tuple[FilterValue, ...] = filter_list_query("Filter by any of these events"),
+    platform_name: tuple[FilterValue, ...] = filter_list_query(
+        "Filter by any of these platform names"
+    ),
+    protocol: tuple[FilterValue, ...] = filter_list_query(
+        "Filter by any of these protocols, such as oauth2"
+    ),
+    since: datetime.datetime | None = Query(
+        None,
+        description="Created at or after (ISO-8601, UTC if no offset)",
+    ),
+    until: datetime.datetime | None = Query(
+        None,
+        description="Created before (ISO-8601, UTC if no offset)",
+    ),
+) -> token_stats.StatsFilters:
+    since, until = check_time_range(since, until)
+    return token_stats.StatsFilters(
+        event=event,
+        platform_name=platform_name,
+        protocol=protocol,
+        since=since,
+        until=until,
+    )
+
+
+@router.get(
+    "/tokens",
+    response_model=TokenStatsPage,
+    summary="List token events",
+    responses=error_responses(PAGE_QUERY_ERRORS),
+)
+def list_token_stats(
+    request: Request,
+    _: AuthContext = Security(authorize, scopes=[Scope.STATS_TOKENS_READ]),
+    filters: token_stats.StatsFilters = Depends(token_filters),
+    limit: int = Query(50, ge=1, le=200, description="Page size"),
+    cursor: str | None = Query(
+        None, max_length=512, description="Set by the next and prev links"
+    ),
+    db: Session = Depends(get_db),
+) -> TokenStatsPage:
+    """Tokens linked, revoked or expired, newest first. Scope: stats:tokens:read."""
+    decoded_cursor = pagination.decode_cursor(cursor) if cursor else None
+    page = token_stats.list_stats(
+        db, filters=filters, limit=limit, cursor=decoded_cursor
+    )
+    return TokenStatsPage.model_validate(
+        {
+            "data": page.items,
+            "next": page_link(request, page.next_cursor),
+            "prev": page_link(request, page.prev_cursor),
+        }
+    )
+
+
+@router.get(
+    "/tokens/summary",
+    response_model=StatsSummary,
+    summary="Summarize token events",
+    responses=error_responses({400: "'since' isn't before 'until'."}),
+)
+def summarize_token_stats(
+    _: AuthContext = Security(authorize, scopes=[Scope.STATS_TOKENS_READ]),
+    filters: token_stats.StatsFilters = Depends(token_filters),
+    group_by: list[TokenStatsGroupBy] = Query(
+        [TokenStatsGroupBy.event],
+        description="Columns to group by. Repeatable.",
+    ),
+    interval: StatsInterval | None = Query(
+        None, description="Also group by period start, in UTC. Weeks start Monday."
+    ),
+    db: Session = Depends(get_db),
+) -> StatsSummary:
+    """Counts per group (last 30 days by default). Scope: stats:tokens:read.
+
+    Groups sort by period, then count, highest first. Periods with no rows are left out.
+    """
+    since, until = _summary_range(filters.since, filters.until)
+    groups = token_stats.summarize(
+        db,
+        group_by=list(dict.fromkeys(item.value for item in group_by)),
+        filters=dataclasses.replace(filters, since=since, until=until),
+        interval=interval.value if interval else None,
+    )
+    return StatsSummary(
+        since=since,
+        until=until,
+        interval=interval,
+        total=sum(group["count"] for group in groups),
+        groups=[StatsSummaryGroup.model_validate(g) for g in groups],
+    )
+
+
+@router.get(
+    "/tokens/linked", response_model=LinkedTokens, summary="Count linked tokens"
+)
+def count_linked_tokens(
+    _: AuthContext = Security(authorize, scopes=[Scope.STATS_TOKENS_READ]),
+    active_since: datetime.datetime | None = Query(
+        None,
+        description="Tokens used at or after this count as active (ISO-8601, UTC if "
+        "no offset). Defaults to 30 days ago.",
+    ),
+    db: Session = Depends(get_db),
+) -> LinkedTokens:
+    """Tokens stored now, per platform and protocol. Scope: stats:tokens:read."""
+    active_since = as_utc(active_since) or utc_now() - STATS_SUMMARY_DEFAULT_WINDOW
+    groups = token.count_linked(db, active_since)
+    return LinkedTokens(
+        active_since=active_since,
+        linked=sum(group["linked"] for group in groups),
+        active=sum(group["active"] for group in groups),
+        groups=[LinkedTokensGroup.model_validate(g) for g in groups],
     )

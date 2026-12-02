@@ -1507,7 +1507,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PublicationStatsSummary"
+                  "$ref": "#/components/schemas/StatsSummary"
                 }
               }
             }
@@ -1534,6 +1534,495 @@
           },
           "403": {
             "description": "The credential lacks stats:publications:read. Also when grouping by failure_reason or filtering by trace_id without stats:publications:reasons.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter or body field is missing or invalid. The message names it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/stats/tokens": {
+      "get": {
+        "tags": [
+          "Stats"
+        ],
+        "summary": "List token events",
+        "description": "Tokens linked, revoked or expired, newest first. Scope: stats:tokens:read.",
+        "operationId": "list_token_stats_v1_stats_tokens_get",
+        "security": [
+          {
+            "HTTPBasic": [
+              "stats:tokens:read"
+            ]
+          },
+          {
+            "SessionCookie": [
+              "stats:tokens:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "Page size",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Page size"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Set by the next and prev links",
+              "title": "Cursor"
+            },
+            "description": "Set by the next and prev links"
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[a-zA-Z0-9_-]+$"
+              },
+              "maxItems": 50,
+              "description": "Filter by any of these events. Repeatable.",
+              "default": [],
+              "title": "Event"
+            },
+            "description": "Filter by any of these events. Repeatable."
+          },
+          {
+            "name": "platform_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[a-zA-Z0-9_-]+$"
+              },
+              "maxItems": 50,
+              "description": "Filter by any of these platform names. Repeatable.",
+              "default": [],
+              "title": "Platform Name"
+            },
+            "description": "Filter by any of these platform names. Repeatable."
+          },
+          {
+            "name": "protocol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[a-zA-Z0-9_-]+$"
+              },
+              "maxItems": 50,
+              "description": "Filter by any of these protocols, such as oauth2. Repeatable.",
+              "default": [],
+              "title": "Protocol"
+            },
+            "description": "Filter by any of these protocols, such as oauth2. Repeatable."
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Created at or after (ISO-8601, UTC if no offset)",
+              "title": "Since"
+            },
+            "description": "Created at or after (ISO-8601, UTC if no offset)"
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Created before (ISO-8601, UTC if no offset)",
+              "title": "Until"
+            },
+            "description": "Created before (ISO-8601, UTC if no offset)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenStatsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An invalid cursor, or 'since' not before 'until'.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session cookie or Basic credentials, an expired session, or a wrong username or password.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credential lacks stats:tokens:read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter or body field is missing or invalid. The message names it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/stats/tokens/summary": {
+      "get": {
+        "tags": [
+          "Stats"
+        ],
+        "summary": "Summarize token events",
+        "description": "Counts per group (last 30 days by default). Scope: stats:tokens:read.\n\nGroups sort by period, then count, highest first. Periods with no rows are left out.",
+        "operationId": "summarize_token_stats_v1_stats_tokens_summary_get",
+        "security": [
+          {
+            "HTTPBasic": [
+              "stats:tokens:read"
+            ]
+          },
+          {
+            "SessionCookie": [
+              "stats:tokens:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/TokenStatsGroupBy"
+              },
+              "description": "Columns to group by. Repeatable.",
+              "default": [
+                "event"
+              ],
+              "title": "Group By"
+            },
+            "description": "Columns to group by. Repeatable."
+          },
+          {
+            "name": "interval",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/StatsInterval"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Also group by period start, in UTC. Weeks start Monday.",
+              "title": "Interval"
+            },
+            "description": "Also group by period start, in UTC. Weeks start Monday."
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[a-zA-Z0-9_-]+$"
+              },
+              "maxItems": 50,
+              "description": "Filter by any of these events. Repeatable.",
+              "default": [],
+              "title": "Event"
+            },
+            "description": "Filter by any of these events. Repeatable."
+          },
+          {
+            "name": "platform_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[a-zA-Z0-9_-]+$"
+              },
+              "maxItems": 50,
+              "description": "Filter by any of these platform names. Repeatable.",
+              "default": [],
+              "title": "Platform Name"
+            },
+            "description": "Filter by any of these platform names. Repeatable."
+          },
+          {
+            "name": "protocol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[a-zA-Z0-9_-]+$"
+              },
+              "maxItems": 50,
+              "description": "Filter by any of these protocols, such as oauth2. Repeatable.",
+              "default": [],
+              "title": "Protocol"
+            },
+            "description": "Filter by any of these protocols, such as oauth2. Repeatable."
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Created at or after (ISO-8601, UTC if no offset)",
+              "title": "Since"
+            },
+            "description": "Created at or after (ISO-8601, UTC if no offset)"
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Created before (ISO-8601, UTC if no offset)",
+              "title": "Until"
+            },
+            "description": "Created before (ISO-8601, UTC if no offset)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "'since' isn't before 'until'.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session cookie or Basic credentials, an expired session, or a wrong username or password.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credential lacks stats:tokens:read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter or body field is missing or invalid. The message names it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/stats/tokens/linked": {
+      "get": {
+        "tags": [
+          "Stats"
+        ],
+        "summary": "Count linked tokens",
+        "description": "Tokens stored now, per platform and protocol. Scope: stats:tokens:read.",
+        "operationId": "count_linked_tokens_v1_stats_tokens_linked_get",
+        "security": [
+          {
+            "HTTPBasic": [
+              "stats:tokens:read"
+            ]
+          },
+          {
+            "SessionCookie": [
+              "stats:tokens:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "active_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tokens used at or after this count as active (ISO-8601, UTC if no offset). Defaults to 30 days ago.",
+              "title": "Active Since"
+            },
+            "description": "Tokens used at or after this count as active (ISO-8601, UTC if no offset). Defaults to 30 days ago."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedTokens"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session cookie or Basic credentials, an expired session, or a wrong username or password.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credential lacks stats:tokens:read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4806,6 +5295,69 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "LinkedTokens": {
+        "properties": {
+          "active_since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Active Since"
+          },
+          "linked": {
+            "type": "integer",
+            "title": "Linked"
+          },
+          "active": {
+            "type": "integer",
+            "title": "Active"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/LinkedTokensGroup"
+            },
+            "type": "array",
+            "title": "Groups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "active_since",
+          "linked",
+          "active",
+          "groups"
+        ],
+        "title": "LinkedTokens"
+      },
+      "LinkedTokensGroup": {
+        "properties": {
+          "platform_name": {
+            "type": "string",
+            "title": "Platform Name"
+          },
+          "protocol": {
+            "type": "string",
+            "title": "Protocol",
+            "description": "Such as oauth2"
+          },
+          "linked": {
+            "type": "integer",
+            "title": "Linked",
+            "description": "Tokens stored now."
+          },
+          "active": {
+            "type": "integer",
+            "title": "Active",
+            "description": "Of those, used since active_since."
+          }
+        },
+        "type": "object",
+        "required": [
+          "platform_name",
+          "protocol",
+          "linked",
+          "active"
+        ],
+        "title": "LinkedTokensGroup"
+      },
       "LoginRequest": {
         "properties": {
           "username": {
@@ -5280,64 +5832,6 @@
         ],
         "title": "PublicationStatsPage"
       },
-      "PublicationStatsSummary": {
-        "properties": {
-          "since": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Since"
-          },
-          "until": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Until"
-          },
-          "interval": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/StatsInterval"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "total": {
-            "type": "integer",
-            "title": "Total"
-          },
-          "groups": {
-            "items": {
-              "$ref": "#/components/schemas/PublicationStatsSummaryGroup"
-            },
-            "type": "array",
-            "title": "Groups"
-          }
-        },
-        "type": "object",
-        "required": [
-          "since",
-          "until",
-          "total",
-          "groups"
-        ],
-        "title": "PublicationStatsSummary"
-      },
-      "PublicationStatsSummaryGroup": {
-        "properties": {
-          "count": {
-            "type": "integer",
-            "title": "Count"
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "count"
-        ],
-        "title": "PublicationStatsSummaryGroup",
-        "description": "group_by column values plus their count."
-      },
       "PublishContentResponse": {
         "properties": {
           "message": {
@@ -5458,6 +5952,157 @@
           "year"
         ],
         "title": "StatsInterval"
+      },
+      "StatsSummary": {
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Until"
+          },
+          "interval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatsInterval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/StatsSummaryGroup"
+            },
+            "type": "array",
+            "title": "Groups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "since",
+          "until",
+          "total",
+          "groups"
+        ],
+        "title": "StatsSummary"
+      },
+      "StatsSummaryGroup": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "count"
+        ],
+        "title": "StatsSummaryGroup",
+        "description": "group_by column values plus their count."
+      },
+      "TokenEvent": {
+        "type": "string",
+        "enum": [
+          "linked",
+          "revoked",
+          "expired"
+        ],
+        "title": "TokenEvent"
+      },
+      "TokenStat": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "platform_name": {
+            "type": "string",
+            "title": "Platform Name"
+          },
+          "protocol": {
+            "type": "string",
+            "title": "Protocol",
+            "description": "Such as oauth2"
+          },
+          "event": {
+            "$ref": "#/components/schemas/TokenEvent",
+            "description": "linked (token stored), revoked (removed by its owner) or expired (deleted after going unused)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "platform_name",
+          "protocol",
+          "event",
+          "created_at"
+        ],
+        "title": "TokenStat"
+      },
+      "TokenStatsGroupBy": {
+        "type": "string",
+        "enum": [
+          "event",
+          "platform_name",
+          "protocol"
+        ],
+        "title": "TokenStatsGroupBy"
+      },
+      "TokenStatsPage": {
+        "properties": {
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next",
+            "description": "URL of the next (older) page, or null on the last page."
+          },
+          "prev": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prev",
+            "description": "URL of the previous (newer) page, or null on the first page."
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TokenStat"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "TokenStatsPage"
       },
       "ValidationError": {
         "properties": {
