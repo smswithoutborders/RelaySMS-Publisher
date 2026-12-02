@@ -5,21 +5,24 @@ import datetime
 import pytest
 
 from publisher.api.rest.v1 import stats
-from publisher.api.rest.v1.schemas import StatsGroupBy, StatsInterval
+from publisher.api.rest.v1.schemas import StatsGroupBy, StatsInterval, TokenStatsGroupBy
 from publisher.db import get_session
 from publisher.db.pagination import encode_cursor
 from publisher.db.types import DATE_BUCKET_UNITS, utc_now
+from publisher.models import token_stats
+from publisher.models.platform_adapter import OAUTH2, PNBA
 from publisher.models.publication_stats import GROUPABLE_COLUMNS, PublicationStats
-from tests.helpers import USERNAME, basic_auth, create_credential, login
+from publisher.models.token_hash import TokenHash
+from tests.helpers import USERNAME, basic_auth, create_credential, link_account, login
 
 pytestmark = pytest.mark.usefixtures("test_db", "fast_hasher")
 
 BASE_TIME = datetime.datetime(2026, 9, 1, 12, 0, 0)
 
 
-def _seed(rows):
+def _seed(rows, model=PublicationStats):
     with get_session() as db:
-        db.add_all(PublicationStats(**row) for row in rows)
+        db.add_all(model(**row) for row in rows)
 
 
 @pytest.fixture
@@ -514,3 +517,125 @@ def test_summary_interval_combines_with_group_by(authed_client):
 def test_query_enums_match_the_model():
     assert set(StatsGroupBy) == set(GROUPABLE_COLUMNS)
     assert set(StatsInterval) == set(DATE_BUCKET_UNITS)
+
+
+TOKEN_URLS = [
+    "/v1/stats/tokens",
+    "/v1/stats/tokens/summary",
+    "/v1/stats/tokens/linked",
+]
+
+
+def _token_event(event, days=0, platform="gmail", protocol="oauth2"):
+    return dict(
+        platform_name=platform,
+        protocol=protocol,
+        event=event,
+        created_at=BASE_TIME + datetime.timedelta(days=days),
+    )
+
+
+@pytest.mark.parametrize("url", TOKEN_URLS)
+def test_token_stats_need_their_scope(client, url):
+    response = client.get(url, headers=_scoped_headers("gc:read"))
+
+    assert response.status_code == 403
+    assert response.json()["error"] == "Missing scope: stats:tokens:read."
+
+
+@pytest.mark.parametrize("url", TOKEN_URLS)
+def test_token_stats_scope_alone_is_enough(client, url):
+    headers = _scoped_headers("stats:tokens:read")
+
+    assert client.get(url, headers=headers).status_code == 200
+
+
+def test_token_list_filters_and_pages_newest_first(authed_client):
+    _seed(
+        [
+            _token_event("linked", 0),
+            _token_event("linked", 1, platform="telegram", protocol="pnba"),
+            _token_event("revoked", 2),
+            _token_event("expired", 3),
+        ],
+        token_stats.TokenStats,
+    )
+
+    first = authed_client.get(
+        "/v1/stats/tokens", params={"platform_name": "gmail", "limit": 2}
+    ).json()
+    second = authed_client.get(first["next"]).json()
+
+    events = [row["event"] for page in (first, second) for row in page["data"]]
+    assert events == ["expired", "revoked", "linked"]
+    assert second["next"] is None
+
+
+def test_summary_counts_events_per_month(authed_client):
+    _seed(
+        [
+            _token_event("linked", 0),
+            _token_event("linked", 1),
+            _token_event("revoked", 2),
+            _token_event("linked", 40),
+        ],
+        token_stats.TokenStats,
+    )
+
+    response = authed_client.get(
+        "/v1/stats/tokens/summary",
+        params={
+            "interval": "month",
+            "since": "2026-09-01T00:00:00Z",
+            "until": "2026-11-01T00:00:00Z",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["total"] == 4
+    assert [(g["period"], g["event"], g["count"]) for g in body["groups"]] == [
+        ("2026-09-01T00:00:00Z", "linked", 2),
+        ("2026-09-01T00:00:00Z", "revoked", 1),
+        ("2026-10-01T00:00:00Z", "linked", 1),
+    ]
+
+
+@pytest.mark.parametrize("url", TOKEN_URLS[:2])
+def test_token_stats_reject_a_reversed_range(authed_client, url):
+    response = authed_client.get(
+        url,
+        params={"since": "2026-09-02T00:00:00Z", "until": "2026-09-01T00:00:00Z"},
+    )
+
+    assert response.status_code == 400
+
+
+def _mark_used(token_pk, days_ago):
+    with get_session() as db:
+        token_hash = db.query(TokenHash).filter_by(token_id=token_pk).one()
+        token_hash.last_used_at = utc_now() - datetime.timedelta(days=days_ago)
+
+
+def test_linked_counts_tokens_and_the_ones_in_use(authed_client):
+    _mark_used(link_account("gmail", OAUTH2), days_ago=1)
+    _mark_used(link_account("gmail", OAUTH2), days_ago=45)
+    link_account("gmail", OAUTH2)
+    link_account("telegram", PNBA)
+
+    body = authed_client.get("/v1/stats/tokens/linked").json()
+    since_60 = authed_client.get(
+        "/v1/stats/tokens/linked",
+        params={"active_since": (utc_now() - datetime.timedelta(days=60)).isoformat()},
+    ).json()
+
+    assert (body["linked"], body["active"]) == (4, 1)
+    assert body["groups"] == [
+        {"platform_name": "gmail", "protocol": "oauth2", "linked": 3, "active": 1},
+        {"platform_name": "telegram", "protocol": "pnba", "linked": 1, "active": 0},
+    ]
+    assert since_60["active"] == 2
+
+
+def test_token_group_by_matches_the_model():
+    assert set(TokenStatsGroupBy) == set(token_stats.GROUPABLE_COLUMNS)

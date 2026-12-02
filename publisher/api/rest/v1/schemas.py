@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from publisher.models.credential import MAX_USERNAME_LENGTH
+from publisher.models.token_stats import TokenEvent
 from publisher.publications import PublishContentRequest
 from relaysms_adapter_sdk.manifest import FieldType
 
@@ -126,19 +127,55 @@ class StatsInterval(StrEnum):
     year = "year"
 
 
-class PublicationStatsSummaryGroup(BaseModel):
+class StatsSummaryGroup(BaseModel):
     """group_by column values plus their count."""
 
     model_config = ConfigDict(extra="allow")
     count: int
 
 
-class PublicationStatsSummary(BaseModel):
+class StatsSummary(BaseModel):
     since: datetime.datetime
     until: datetime.datetime
     interval: StatsInterval | None = None
     total: int
-    groups: list[PublicationStatsSummaryGroup]
+    groups: list[StatsSummaryGroup]
+
+
+class TokenStat(BaseModel):
+    id: int
+    platform_name: str
+    protocol: str = Field(..., description="Such as oauth2")
+    event: TokenEvent = Field(
+        ...,
+        description="linked (token stored), revoked (removed by its owner) or "
+        "expired (deleted after going unused).",
+    )
+    created_at: datetime.datetime
+
+
+class TokenStatsPage(PageLinks):
+    data: list[TokenStat]
+
+
+class TokenStatsGroupBy(StrEnum):
+    event = "event"
+    platform_name = "platform_name"
+    protocol = "protocol"
+
+
+class LinkedTokensGroup(BaseModel):
+    platform_name: str
+    protocol: str = Field(..., description="Such as oauth2")
+    linked: int = Field(..., description="Tokens stored now.")
+    active: int = Field(..., description="Of those, used since active_since.")
+
+
+class LinkedTokens(BaseModel):
+    active_since: datetime.datetime
+    linked: int
+    active: int
+    groups: list[LinkedTokensGroup]
 
 
 class LoginRequest(BaseModel):
