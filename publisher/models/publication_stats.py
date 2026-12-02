@@ -6,12 +6,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import Index, String, func, or_, select
+from sqlalchemy import Index, String, or_
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from publisher.db import Base, pagination
+from publisher.db import Base, stats
 from publisher.db.pagination import Cursor, Page
-from publisher.db.types import UTCDateTime, date_bucket, utc_now
+from publisher.db.types import UTCDateTime, utc_now
 
 
 class PublicationStats(Base):
@@ -78,7 +78,7 @@ def record(
     created_at: datetime.datetime | None = None,
 ) -> PublicationStats:
     """Record the outcome of a publish attempt."""
-    stats = PublicationStats(
+    row = PublicationStats(
         protocol=protocol,
         status=status,
         platform_name=platform_name,
@@ -87,9 +87,9 @@ def record(
         trace_id=trace_id,
         created_at=created_at,
     )
-    session.add(stats)
+    session.add(row)
     session.flush()
-    return stats
+    return row
 
 
 @dataclass(frozen=True)
@@ -130,18 +130,14 @@ def list_stats(
     limit: int,
     cursor: Cursor | None = None,
 ) -> Page[dict[str, Any]]:
-    page = pagination.paginate(
-        select(*LIST_COLUMNS).where(*_filter_clauses(filters)),
-        PublicationStats.created_at,
-        PublicationStats.id,
+    return stats.list_rows(
+        session,
+        LIST_COLUMNS,
+        _filter_clauses(filters),
+        created_at=PublicationStats.created_at,
+        id_column=PublicationStats.id,
         limit=limit,
         cursor=cursor,
-        fetch=lambda stmt: session.execute(stmt).all(),
-    )
-    return Page(
-        items=[row._asdict() for row in page.items],
-        next_cursor=page.next_cursor,
-        prev_cursor=page.prev_cursor,
     )
 
 
@@ -152,21 +148,11 @@ def summarize(
     filters: StatsFilters,
     interval: str | None = None,
 ) -> list[dict[str, Any]]:
-    unknown = [name for name in group_by if name not in GROUPABLE_COLUMNS]
-    if unknown:
-        raise ValueError(f"Unsupported group_by column(s): {', '.join(unknown)}")
-
-    columns = [GROUPABLE_COLUMNS[name].label(name) for name in group_by]
-    count = func.count(PublicationStats.id).label("count")
-    order_by = [count.desc(), *columns]
-    if interval is not None:
-        period = date_bucket(interval, PublicationStats.created_at).label("period")
-        columns.insert(0, period)
-        order_by.insert(0, period)
-    stmt = (
-        select(*columns, count)
-        .where(*_filter_clauses(filters))
-        .group_by(*columns)
-        .order_by(*order_by)
+    return stats.summarize(
+        session,
+        GROUPABLE_COLUMNS,
+        _filter_clauses(filters),
+        group_by=group_by,
+        created_at=PublicationStats.created_at,
+        interval=interval,
     )
-    return [dict(row) for row in session.execute(stmt).mappings().all()]

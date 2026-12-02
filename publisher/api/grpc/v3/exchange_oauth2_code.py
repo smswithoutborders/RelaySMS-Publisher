@@ -10,6 +10,7 @@ from publisher.api.grpc.utils import (
     validate_client_ephemeral_public_keys,
 )
 from publisher.db import get_session
+from publisher.models import token_stats
 from publisher.models.platform_adapter import OAUTH2
 from publisher.models.token import create as create_token
 from relaysms_adapter_sdk import CodeExchangeRequest
@@ -49,6 +50,7 @@ def exchange_oauth2_code_and_store(
                 s, token.id, request.client_ephemeral_public_keys
             )
         )
+        token_stats.record(s, token_stats.TokenEvent.LINKED, token)
 
     return publisher_pb2.ExchangeOAuth2CodeAndStoreResponse(
         success=True,
