@@ -36,7 +36,7 @@ from relaysms_adapter_sdk import (
     RateLimitedError,
     UpstreamError,
 )
-from tests.helpers import add_adapter
+from tests.helpers import add_adapter, token_events
 from tools import client_helpers
 
 OAUTH2_EXCHANGE = {
@@ -489,6 +489,7 @@ def test_exchange_oauth2_code_stores_token(stub, adapter):
     assert token.data["account_id"] == "user@example.org"
     raw_token = decrypt_token(response, keypairs)
     assert hashlib.sha256(raw_token).digest() == token.hash
+    assert token_events() == [("gmail", "oauth2", "linked")]
 
 
 def test_exchange_oauth2_code_needs_256_client_keys(stub, adapter):
@@ -555,6 +556,7 @@ def test_revoke_oauth2_token_deletes_it_and_revokes_upstream(stub, adapter):
     _, method, sent = adapter.calls[-1]
     assert method == "revoke"
     assert sent.account.identifier == "user@example.org"
+    assert [event for *_, event in token_events()] == ["linked", "revoked"]
 
 
 def test_revoke_oauth2_token_accepts_zero_ids(stub, adapter):
@@ -794,6 +796,7 @@ def test_exchange_pnba_code_stores_session(stub, adapter):
     assert token.data["token"] == {"session_string": "session-data"}
     raw_token = decrypt_token(response, keypairs)
     assert hashlib.sha256(raw_token).digest() == token.hash
+    assert token_events() == [("telegram", "pnba", "linked")]
 
 
 def test_revoke_pnba_token_deletes_it_and_revokes_upstream(stub, adapter):
@@ -810,6 +813,7 @@ def test_revoke_pnba_token_deletes_it_and_revokes_upstream(stub, adapter):
     _, method, sent = adapter.calls[-1]
     assert method == "revoke"
     assert sent.account.token == {"session_string": "session-data"}
+    assert [event for *_, event in token_events()] == ["linked", "revoked"]
 
 
 def test_revoke_pnba_token_with_wrong_token_is_rejected(stub, adapter, caplog):

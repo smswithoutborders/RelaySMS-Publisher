@@ -26,6 +26,6 @@ Runs `python3 -m publisher` as the service user. `sudo ./publisher.sh <GROUP> <C
 | `platforms` | `add`, `update`, `list`, `disable`, `enable`, `remove`, `config show`, `config set`, `setup`, `exec` | [Managing adapters](../platforms/manage.md) |
 | `gateway-clients` | `suggest`, `create`, `list`, `update`, `disable`, `enable`, `delete`, `countries`, `operators`, `mcc-mnc list` | [Managing gateway clients](../gateway-clients/manage.md) |
 | `config` | `check` | [Settings reference](../configuration/settings.md) |
-| `seed` | `stats`, `creds`, `platforms`, `gateway-clients` | None. Fills a development database with sample data. |
+| `seed` | `stats`, `tokens`, `creds`, `platforms`, `gateway-clients` | None. Fills a development database with sample data. |
 
 It also takes `env` and `shell` ([Services](../operating/services.md#publishersh)).

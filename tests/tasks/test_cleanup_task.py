@@ -18,6 +18,7 @@ from publisher.models.token import Token
 from publisher.models.token import create as create_token
 from publisher.models.token_hash import create as create_token_hash
 from publisher.tasks import cleanup_task
+from tests.helpers import token_events
 
 DAY = datetime.timedelta(days=1)
 
@@ -84,6 +85,7 @@ def test_cleanup_idle_tokens_deletes_only_idle_ones(lookups, caplog):
 
     assert _remaining_token_ids() == {fresh_id, active_id}
     assert "Cleaned up 1 idle token(s): {'gmail': 1}" in caplog.text
+    assert token_events() == [("gmail", "oauth2", "expired")]
     lookups.assert_called_once_with(ANY, "gmail", OAUTH2, include_disabled=True)
 
 

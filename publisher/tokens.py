@@ -7,8 +7,10 @@ import logging
 from sqlalchemy.orm import Session
 
 from publisher.models import platform_adapter as platform_adapters
+from publisher.models import token_stats
 from publisher.models.platform_adapter import PlatformAdapter
 from publisher.models.token import Token, get_idle
+from publisher.models.token_stats import TokenEvent
 from publisher.platforms import ipc
 from relaysms_adapter_sdk import Account, AdapterError, RevokeRequest
 
@@ -25,12 +27,8 @@ def account(token: Token) -> Account:
 type Revocation = tuple[PlatformAdapter, RevokeRequest]
 
 
-def revocation(session: Session, token: Token) -> Revocation | None:
-    """Return the adapter and request that revoke a token. Call it before deleting it.
-
-    None when no adapter serves its platform. Pass the result to revoke_upstream
-    after the deletion commits.
-    """
+def _revocation(session: Session, token: Token) -> Revocation | None:
+    """The adapter and request that revoke a token, or None if no adapter serves it."""
     try:
         adapter = platform_adapters.get_for_protocol(
             session, token.platform, token.proto_id, include_disabled=True
@@ -58,13 +56,23 @@ def revoke_upstream(revocation: Revocation | None) -> None:
         logger.exception("Unexpected error revoking a token at %r.", adapter.name)
 
 
+def delete(session: Session, token: Token, event: TokenEvent) -> Revocation | None:
+    """Delete a token and record why.
+
+    Pass the returned revocation to revoke_upstream after the deletion commits.
+    """
+    found = _revocation(session, token)
+    session.delete(token)
+    token_stats.record(session, event, token)
+    return found
+
+
 def delete_idle(
     session: Session, older_than: datetime.datetime
 ) -> list[tuple[str, Revocation | None]]:
     """Delete tokens unused since older_than, returning platforms and revocations."""
     deleted = []
     for token in get_idle(session, older_than):
-        deleted.append((token.platform, revocation(session, token)))
-        session.delete(token)
+        deleted.append((token.platform, delete(session, token, TokenEvent.EXPIRED)))
     session.flush()
     return deleted

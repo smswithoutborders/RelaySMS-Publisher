@@ -22,6 +22,7 @@ MAX_USERNAME_LENGTH = 32
 class Scope(StrEnum):
     STATS_PUBLICATIONS_READ = "stats:publications:read"
     STATS_PUBLICATIONS_REASONS = "stats:publications:reasons"
+    STATS_TOKENS_READ = "stats:tokens:read"
     GC_READ = "gc:read"
     GC_WRITE = "gc:write"
     PLATFORMS_READ = "platforms:read"
@@ -40,6 +41,7 @@ SCOPE_DESCRIPTIONS = {
     Scope.STATS_PUBLICATIONS_REASONS: (
         "See failure reasons and trace IDs in publication stats"
     ),
+    Scope.STATS_TOKENS_READ: "Read token stats: links, revocations, expiries and use",
     Scope.GC_READ: "List gateway clients",
     Scope.GC_WRITE: "Add, change and remove gateway clients",
     Scope.PLATFORMS_READ: "List platform adapters",

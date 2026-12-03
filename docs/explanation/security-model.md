@@ -28,6 +28,7 @@ The app refills a linked account's pools with the gRPC `SyncKeys` call. A failed
 | Payload senders' phone numbers | Replaced with a keyed hash before anything is stored |
 | Message content | Ciphertext while queued, and while a multi-part payload waits for its segments. Decrypted in memory by the worker, which hands it to the adapter process |
 | Publication stats | Platform, protocol, status, country code, failure reason, trace ID and time |
+| Token stats | Platform, protocol, event (linked, revoked or expired) and time |
 | Logs and traces | Request paths, client IP addresses, platforms and record IDs, among others. Adapters' log lines and errors are kept as they are, and can name an account or a recipient |
 
 ## Adapters

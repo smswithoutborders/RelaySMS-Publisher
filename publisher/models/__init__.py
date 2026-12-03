@@ -13,6 +13,7 @@ from publisher.models.server_ephemeral_key import ServerEphemeralKey
 from publisher.models.server_identity_key import ServerIdentityKey
 from publisher.models.token import Token
 from publisher.models.token_hash import TokenHash
+from publisher.models.token_stats import TokenStats
 
 __all__ = [
     "AuditEvent",
@@ -30,4 +31,5 @@ __all__ = [
     "ServerIdentityKey",
     "Token",
     "TokenHash",
+    "TokenStats",
 ]
