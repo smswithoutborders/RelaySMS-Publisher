@@ -26,6 +26,40 @@ Runs `python3 -m publisher` as the service user. `sudo ./publisher.sh <GROUP> <C
 | `platforms` | `add`, `update`, `list`, `disable`, `enable`, `remove`, `config show`, `config set`, `setup`, `exec` | [Managing adapters](../platforms/manage.md) |
 | `gateway-clients` | `suggest`, `create`, `list`, `update`, `disable`, `enable`, `delete`, `countries`, `operators`, `mcc-mnc list` | [Managing gateway clients](../gateway-clients/manage.md) |
 | `config` | `check` | [Settings reference](../configuration/settings.md) |
-| `seed` | `stats`, `tokens`, `creds`, `platforms`, `gateway-clients` | None. Fills a development database with sample data. |
+| `seed` | `stats`, `tokens`, `creds`, `platforms`, `gateway-clients` | [Below](#seed) |
 
 It also takes `env` and `shell` ([Services](../operating/services.md#publishersh)).
+
+## seed
+
+Fills a development database with sample data. Run it from a development checkout, not on a server. Each command adds rows and leaves existing ones alone.
+
+Publication stats over the last `--days` days:
+
+```bash
+python -m publisher seed stats --count 1000 --days 90
+```
+
+Token stats over the last `--days` days, and a stored token for each `linked` event, most of them used at least once:
+
+```bash
+python -m publisher seed tokens --count 500 --days 90
+```
+
+Credentials with random scopes. The passwords are printed only once:
+
+```bash
+python -m publisher seed creds --count 5
+```
+
+Sample adapters, such as Gmail and Telegram, registered without their files:
+
+```bash
+python -m publisher seed platforms
+```
+
+Gateway clients with random numbers:
+
+```bash
+python -m publisher seed gateway-clients --count 10
+```

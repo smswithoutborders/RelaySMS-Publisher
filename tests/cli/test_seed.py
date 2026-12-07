@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 import datetime
+from collections import Counter
 
 import pytest
 from click.testing import CliRunner
@@ -8,8 +9,9 @@ from click.testing import CliRunner
 from publisher import credentials
 from publisher.cli import seed
 from publisher.db import get_session
+from publisher.db.types import utc_now
 from publisher.gateway_clients import manager
-from publisher.models import gateway_client
+from publisher.models import gateway_client, token
 from publisher.models import platform_adapter as platform_adapters
 from publisher.models.platform_adapter import PROTOCOL_NAMES
 from publisher.models.publication_stats import PublicationStats
@@ -50,6 +52,26 @@ def test_tokens_adds_rows_for_seeded_adapters(monkeypatch):
     assert {row.event for row in rows} <= set(TokenEvent)
     times = [row.created_at for row in rows]
     assert max(times) - min(times) <= datetime.timedelta(days=3)
+
+
+def test_tokens_stores_a_token_for_each_linked_event(monkeypatch):
+    monkeypatch.setattr(seed, "BATCH_SIZE", 7)
+    monkeypatch.setattr(seed, "UNLINKED_RATE", 0.5)
+    monkeypatch.setattr(seed, "NEVER_USED_RATE", 0.5)
+
+    result = CliRunner().invoke(seed.cli, ["tokens", "--count", "40", "--days", "3"])
+
+    assert result.exit_code == 0, result.output
+    with get_session() as db:
+        linked = Counter(
+            (row.platform_name, row.protocol)
+            for row in db.query(TokenStats).filter_by(event=TokenEvent.LINKED)
+        )
+        groups = token.count_linked(db, utc_now() - datetime.timedelta(days=3))
+    assert {
+        (group["platform_name"], group["protocol"]): group["linked"] for group in groups
+    } == linked
+    assert 0 < sum(group["active"] for group in groups) < linked.total()
 
 
 def test_creds_adds_working_non_administrators():
