@@ -888,3 +888,28 @@ def test_sync_keys_with_wrong_token_is_rejected(stub, adapter, caplog):
     assert error.code() == grpc.StatusCode.UNAUTHENTICATED
     assert "sync failed" in error.details()
     assert "Key sync refused: Token" in caplog.text
+
+
+def test_database_fault_during_auth_returns_internal_error(stub, tmp_path, monkeypatch):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    metadata = signed_metadata("GetOAuth2AuthorizationUrl", None)
+
+    corrupt_db = tmp_path / "corrupt.db"
+    corrupt_db.write_bytes(b"not a valid sqlcipher database")
+    engine = create_engine(
+        "sqlite://",
+        creator=db._make_sqlcipher3_creator(str(corrupt_db), b"\x00" * 32),
+    )
+    monkeypatch.setattr(db, "_session_factory", sessionmaker(bind=engine))
+
+    error = rpc_error(
+        stub,
+        "GetOAuth2AuthorizationUrl",
+        publisher_pb2.GetOAuth2AuthorizationUrlRequest(),
+        metadata=metadata,
+    )
+
+    assert error.code() == grpc.StatusCode.INTERNAL
+    assert "Wrong key" not in error.details()

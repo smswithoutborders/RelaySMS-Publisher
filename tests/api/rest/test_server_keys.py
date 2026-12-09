@@ -49,3 +49,35 @@ def test_a_database_fault_is_a_500_that_hides_its_message(app, monkeypatch):
 
     assert response.status_code == 500
     assert "Wrong key" not in response.text
+
+
+def test_get_database_fault_is_a_500_that_hides_its_message(app, tmp_path, monkeypatch):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from publisher import db
+
+    corrupt_db = tmp_path / "corrupt.db"
+    corrupt_db.write_bytes(b"not a valid sqlcipher database")
+    engine = create_engine(
+        "sqlite://",
+        creator=db._make_sqlcipher3_creator(str(corrupt_db), b"\x00" * 32),
+    )
+    monkeypatch.setattr(db, "_session_factory", sessionmaker(bind=engine))
+
+    response = TestClient(app, raise_server_exceptions=False).get("/v1/server-keys/7")
+
+    assert response.status_code == 500
+    assert "Wrong key" not in response.text
+
+
+def test_get_missing_key_still_returns_404(app, test_db):
+    from publisher.models.server_identity_key import ServerIdentityKey
+
+    with get_session() as s:
+        s.query(ServerIdentityKey).filter_by(key_index=7).delete()
+        s.commit()
+
+    response = TestClient(app, raise_server_exceptions=False).get("/v1/server-keys/7")
+
+    assert response.status_code == 404
