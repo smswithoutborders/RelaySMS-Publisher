@@ -327,7 +327,9 @@ sudo docker compose \
   up -d --force-recreate
 ```
 
-`cast` alone starts the containers without the override's memory limits and hardening. `--force-recreate` also reloads the config files `cast` rewrote, which Compose doesn't detect. Postgres and ClickHouse keep their data.
+`cast` alone starts the containers without the override's memory limits, hardening and ClickHouse settings. `--force-recreate` also reloads the config files `cast` rewrote, which Compose doesn't detect. Postgres and ClickHouse keep their data.
+
+ClickHouse settings that keep it within its memory limit, such as turning off most of its own monitoring logs, are in `observability/signoz/clickhouse-config.xml`. After that file or the override changes, including through a Publisher update, only the `docker compose` command is needed.
 
 ## Upgrading SigNoz
 
