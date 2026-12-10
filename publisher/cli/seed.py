@@ -23,6 +23,8 @@ from publisher.models.platform_adapter import (
     PlatformAdapter,
 )
 from publisher.models.publication_stats import PublicationStats
+from publisher.models.token import Token
+from publisher.models.token_hash import TokenHash
 from publisher.models.token_stats import TokenEvent, TokenStats
 from publisher.platforms.manager import adapter_id
 
@@ -42,6 +44,7 @@ FAILURE_REASONS = (
 REJECTION_REASONS = ("protocol_not_allowed", "offline_tag_invalid")
 UNPUBLISHED_RATE = 0.2
 UNLINKED_RATE = 0.3
+NEVER_USED_RATE = 0.2
 DISABLED_RATE = 0.1
 BATCH_SIZE = 1000
 # name, display name, protocol, category (0 email, 1 message, 2 text).
@@ -86,6 +89,27 @@ def _random_token_event(now: datetime.datetime, days: int) -> dict:
     )
 
 
+def _random_token(event: dict, now: datetime.datetime) -> Token:
+    linked_at = event["created_at"]
+    last_used_at = None
+    if random.random() >= NEVER_USED_RATE:
+        last_used_at = linked_at + (now - linked_at) * random.random()
+    name = event["platform_name"]
+    _, _, proto_id, cat_id = next(adapter for adapter in ADAPTERS if adapter[0] == name)
+    return Token(
+        platform=name,
+        cat_id=cat_id,
+        proto_id=proto_id,
+        token_data={"account_id": f"seed-{secrets.token_hex(4)}", "token": {}},
+        created_at=linked_at,
+        token_hash=TokenHash(
+            token_hash=secrets.token_bytes(32),
+            created_at=linked_at,
+            last_used_at=last_used_at,
+        ),
+    )
+
+
 def _random_scopes() -> frozenset[Scope]:
     # Retries until the scopes are valid together and short of administrator.
     while True:
@@ -122,13 +146,14 @@ def stats(count, days):
 
 
 @cli.command()
-@click.option("--count", default=500, show_default=True, help="Rows to add.")
+@click.option("--count", default=500, show_default=True, help="Token stats to add.")
 @click.option(
     "--days", default=90, show_default=True, help="Spread rows over the last N days."
 )
 def tokens(count, days):
-    """Add random token stats: tokens linked, revoked and expired."""
+    """Add random token stats and a stored token for each linked event."""
     now = utc_now()
+    added = 0
     with get_session() as db:
         for start in range(0, count, BATCH_SIZE):
             rows = [
@@ -136,8 +161,18 @@ def tokens(count, days):
                 for _ in range(min(BATCH_SIZE, count - start))
             ]
             db.execute(insert(TokenStats), rows)
+            stored = [
+                _random_token(row, now)
+                for row in rows
+                if row["event"] == TokenEvent.LINKED
+            ]
+            db.add_all(stored)
+            db.flush()
+            added += len(stored)
 
-    click.echo(f"Added {count} token stats over the last {days} days.")
+    click.echo(
+        f"Added {count} token stats and {added} tokens over the last {days} days."
+    )
 
 
 @cli.command()

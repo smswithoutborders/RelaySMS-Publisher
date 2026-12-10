@@ -7,7 +7,11 @@ from sqlalchemy.orm import Session
 from publisher.api.rest.v1.errors import error_responses
 from publisher.api.rest.v1.schemas import ServerStaticPublicKey
 from publisher.db import get_db
-from publisher.models.server_identity_key import get_public_key, get_public_keys
+from publisher.models.server_identity_key import (
+    UnknownKeyError,
+    get_public_key,
+    get_public_keys,
+)
 
 router = APIRouter(prefix="/server-keys", tags=["Server Keys"])
 
@@ -30,5 +34,5 @@ def get_server_static_key(
 ):
     try:
         return get_public_key(db, key_id)
-    except ValueError as exc:
+    except UnknownKeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

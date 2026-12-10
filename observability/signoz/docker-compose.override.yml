@@ -1,4 +1,4 @@
-# Resource caps and hardening for Foundry's generated
+# Resource caps, hardening and ClickHouse settings for Foundry's generated
 # pours/deployment/compose.yaml, which foundryctl cast overwrites.
 #
 # Service names come from casting.yaml's metadata.name
@@ -19,6 +19,9 @@ services:
       - no-new-privileges:true
 
   relaysms-publisher-signoz-telemetrystore-clickhouse-0-0:
+    volumes:
+      # Relative to pours/deployment/, the first compose file's directory.
+      - ../../observability/signoz/clickhouse-config.xml:/etc/clickhouse-server/config.d/relaysms.xml:ro
     mem_limit: 6g
     mem_reservation: 2g
     security_opt:

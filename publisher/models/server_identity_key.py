@@ -13,6 +13,10 @@ from publisher.db import Base
 from publisher.db.types import PrivateEncryptedBinary, utc_now
 
 
+class UnknownKeyError(ValueError):
+    """Raised when key_id is outside 0-255 or has no key."""
+
+
 class ServerIdentityKey(Base):
     __tablename__ = "server_identity_keys"
 
@@ -45,12 +49,12 @@ def get_public_keys(session: Session) -> list[dict[str, Any]]:
 def get_public_key(session: Session, key_id: int) -> dict[str, Any]:
     """One public key, base64url-encoded for API responses."""
     if not (0 <= key_id <= 255):
-        raise ValueError(f"Invalid key_id {key_id}: must be 0-255")
+        raise UnknownKeyError(f"Invalid key_id {key_id}: must be 0-255")
     key = session.scalar(
         select(ServerIdentityKey).where(ServerIdentityKey.key_index == key_id)
     )
     if not key:
-        raise ValueError(f"Server identity key {key_id} not found")
+        raise UnknownKeyError(f"Server identity key {key_id} not found")
     return {
         "key_id": key.key_index,
         "public_key": base64.urlsafe_b64encode(key.public_key).decode("ascii"),
@@ -60,19 +64,19 @@ def get_public_key(session: Session, key_id: int) -> dict[str, Any]:
 def get_private_key(session: Session, key_id: int) -> X25519PrivateKey:
     """Return the server identity private key at key_id."""
     if not (0 <= key_id <= 255):
-        raise ValueError(f"Invalid key_id {key_id}: must be 0-255")
+        raise UnknownKeyError(f"Invalid key_id {key_id}: must be 0-255")
     key = session.scalar(
         select(ServerIdentityKey).where(ServerIdentityKey.key_index == key_id)
     )
     if not key:
-        raise ValueError(f"Server identity key {key_id} not found")
+        raise UnknownKeyError(f"Server identity key {key_id} not found")
     return X25519PrivateKey.from_private_bytes(key.private_key)
 
 
 def mark_key_used(session: Session, key_id: int) -> None:
     """Record a use of a server identity key."""
     if not (0 <= key_id <= 255):
-        raise ValueError(f"Invalid key_id {key_id}: must be 0-255")
+        raise UnknownKeyError(f"Invalid key_id {key_id}: must be 0-255")
     result = cast(
         CursorResult,
         session.execute(
@@ -85,4 +89,4 @@ def mark_key_used(session: Session, key_id: int) -> None:
         ),
     )
     if result.rowcount == 0:
-        raise ValueError(f"Server identity key {key_id} not found")
+        raise UnknownKeyError(f"Server identity key {key_id} not found")
