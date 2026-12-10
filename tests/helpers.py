@@ -2,11 +2,15 @@
 """Helpers that create credentials, adapters, linked accounts and adapter repos."""
 
 import base64
-from collections.abc import Iterable
+from collections.abc import Generator, Iterable
+from contextlib import contextmanager
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from git import Repo
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
 from publisher import credentials, db
 from publisher.models.credential import ALL_SCOPES, Scope
@@ -130,3 +134,19 @@ def commit_manifest(
     if tag:
         repo.create_tag(tag, ref=commit.hexsha, force=True)
     return commit.hexsha
+
+
+@contextmanager
+def corrupt_database(tmp_path: Path) -> Generator[None]:
+    """Send sessions opened inside the block to a file that fails the key check."""
+    path = tmp_path / "corrupt.db"
+    path.write_bytes(b"not a valid sqlcipher database")
+    engine = create_engine(
+        "sqlite://", creator=db._make_sqlcipher3_creator(str(path), bytes(32))
+    )
+    try:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(db, "_session_factory", sessionmaker(bind=engine))
+            yield
+    finally:
+        engine.dispose()
