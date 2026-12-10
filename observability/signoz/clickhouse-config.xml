@@ -1,5 +1,5 @@
 <!--
-  Mounted into ClickHouse's config.d by docker-compose.override.yml.
+  Mounted into ClickHouse's conf.d by docker-compose.override.yml.
 
   Turns off most of ClickHouse's self-monitoring log tables, which SigNoz
   doesn't read, to keep ClickHouse within its memory limit. query_log stays for
@@ -13,6 +13,7 @@
     <part_log remove="1"/>
     <processors_profile_log remove="1"/>
     <query_metric_log remove="1"/>
+    <latency_log remove="1"/>
     <zookeeper_log remove="1"/>
 
     <!-- 512 MiB. ClickHouse otherwise gives it half the container's memory. -->

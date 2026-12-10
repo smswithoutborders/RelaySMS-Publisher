@@ -21,7 +21,9 @@ services:
   relaysms-publisher-signoz-telemetrystore-clickhouse-0-0:
     volumes:
       # Relative to pours/deployment/, the first compose file's directory.
-      - ../../observability/signoz/clickhouse-config.xml:/etc/clickhouse-server/config.d/relaysms.xml:ro
+      # conf.d, not config.d: with Foundry's config-0-0.yaml, ClickHouse only
+      # merges conf.d and config-0-0.d.
+      - ../../observability/signoz/clickhouse-config.xml:/etc/clickhouse-server/conf.d/relaysms.xml:ro
     mem_limit: 6g
     mem_reservation: 2g
     security_opt:
