@@ -8,3 +8,7 @@ class PublisherError(Exception):
     def __init__(self, message: str, *, platform_name: str | None = None):
         super().__init__(message)
         self.platform_name = platform_name
+
+
+class DatabaseError(PublisherError):
+    """Raised when the database key is wrong or the database file is corrupted."""

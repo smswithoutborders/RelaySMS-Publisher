@@ -21,7 +21,7 @@ from opentelemetry import trace as otel_trace
 
 from lib_relaysms_payload_specs.generated import relaysms_spec_payload as rrs
 from publisher.db import get_session
-from publisher.models.server_identity_key import get_private_key
+from publisher.models.server_identity_key import UnknownKeyError, get_private_key
 
 logger = logging.getLogger(__name__)
 
@@ -165,7 +165,7 @@ class V1AuthInterceptor(ServerInterceptor):
         try:
             with get_session() as s:
                 ss_kid = get_private_key(s, key_id).private_bytes_raw()
-        except ValueError as e:
+        except UnknownKeyError as e:
             raise _rejected(str(e)) from None
 
         try:

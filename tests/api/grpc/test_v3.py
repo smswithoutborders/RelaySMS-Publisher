@@ -36,7 +36,7 @@ from relaysms_adapter_sdk import (
     RateLimitedError,
     UpstreamError,
 )
-from tests.helpers import add_adapter, token_events
+from tests.helpers import add_adapter, corrupt_database, token_events
 from tools import client_helpers
 
 OAUTH2_EXCHANGE = {
@@ -274,6 +274,17 @@ def test_a_wrong_sized_key_or_nonce_is_rejected(stub, header, value):
 
     assert error.code() == grpc.StatusCode.UNAUTHENTICATED
     assert "wrong length" in error.details()
+
+
+def test_an_unknown_key_id_is_rejected(stub):
+    metadata = replace_header(
+        signed_metadata("GetOAuth2AuthorizationUrl"), "x-key-id", "256"
+    )
+    error = rpc_error(
+        stub, "GetOAuth2AuthorizationUrl", AUTH_URL_REQUEST, metadata=metadata
+    )
+    assert error.code() == grpc.StatusCode.UNAUTHENTICATED
+    assert "Invalid key_id 256" in error.details()
 
 
 def test_replayed_request_is_rejected(stub, adapter):
@@ -888,3 +899,19 @@ def test_sync_keys_with_wrong_token_is_rejected(stub, adapter, caplog):
     assert error.code() == grpc.StatusCode.UNAUTHENTICATED
     assert "sync failed" in error.details()
     assert "Key sync refused: Token" in caplog.text
+
+
+def test_database_fault_during_auth_returns_internal_error(stub, tmp_path):
+    # Signing reads the server key, so it runs before the database breaks.
+    metadata = signed_metadata("GetOAuth2AuthorizationUrl")
+
+    with corrupt_database(tmp_path):
+        error = rpc_error(
+            stub,
+            "GetOAuth2AuthorizationUrl",
+            publisher_pb2.GetOAuth2AuthorizationUrlRequest(),
+            metadata=metadata,
+        )
+
+    assert error.code() == grpc.StatusCode.INTERNAL
+    assert error.details() == grpc_interceptors.INTERNAL_ERROR
