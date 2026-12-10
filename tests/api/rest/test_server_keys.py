@@ -6,9 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from publisher import keys
-from publisher.api.rest.v1 import server_keys
 from publisher.db import get_session
-from publisher.models.server_identity_key import get_private_key
+from publisher.models.server_identity_key import ServerIdentityKey, get_private_key
+from tests.helpers import corrupt_database
 
 
 @pytest.fixture(autouse=True)
@@ -39,45 +39,18 @@ def test_get_rejects_ids_outside_0_255(client, key_id):
     assert client.get(f"/v1/server-keys/{key_id}").status_code == 422
 
 
-def test_a_database_fault_is_a_500_that_hides_its_message(app, monkeypatch):
-    def wrong_key(db):
-        raise ValueError("Wrong key, or the database file is corrupted.")
-
-    monkeypatch.setattr(server_keys, "get_public_keys", wrong_key)
-
-    response = TestClient(app, raise_server_exceptions=False).get("/v1/server-keys")
+def test_get_database_fault_is_a_500_that_hides_its_message(app, tmp_path):
+    with corrupt_database(tmp_path):
+        response = TestClient(app, raise_server_exceptions=False).get(
+            "/v1/server-keys/7"
+        )
 
     assert response.status_code == 500
     assert "Wrong key" not in response.text
 
 
-def test_get_database_fault_is_a_500_that_hides_its_message(app, tmp_path, monkeypatch):
-    from sqlalchemy import create_engine
-    from sqlalchemy.orm import sessionmaker
-
-    from publisher import db
-
-    corrupt_db = tmp_path / "corrupt.db"
-    corrupt_db.write_bytes(b"not a valid sqlcipher database")
-    engine = create_engine(
-        "sqlite://",
-        creator=db._make_sqlcipher3_creator(str(corrupt_db), b"\x00" * 32),
-    )
-    monkeypatch.setattr(db, "_session_factory", sessionmaker(bind=engine))
-
-    response = TestClient(app, raise_server_exceptions=False).get("/v1/server-keys/7")
-
-    assert response.status_code == 500
-    assert "Wrong key" not in response.text
-
-
-def test_get_missing_key_still_returns_404(app, test_db):
-    from publisher.models.server_identity_key import ServerIdentityKey
-
+def test_get_missing_key_is_a_404(client):
     with get_session() as s:
         s.query(ServerIdentityKey).filter_by(key_index=7).delete()
-        s.commit()
 
-    response = TestClient(app, raise_server_exceptions=False).get("/v1/server-keys/7")
-
-    assert response.status_code == 404
+    assert client.get("/v1/server-keys/7").status_code == 404

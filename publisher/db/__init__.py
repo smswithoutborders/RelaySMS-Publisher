@@ -12,8 +12,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, declarative_base, sessionmaker
 from sqlalchemy.pool import QueuePool, StaticPool
 
+from publisher import errors
 from publisher.config import DatabaseConfig, LoggingConfig, ServerDatabaseConfig
-from publisher.errors import DatabaseError
 
 logger = logging.getLogger(__name__)
 Base = declarative_base()
@@ -38,7 +38,7 @@ def _make_sqlcipher3_creator(db_path: str, key: bytes):
             conn.execute("SELECT count(*) FROM sqlite_master;")
         except sqlcipher3.DatabaseError:  # pyright: ignore[reportAttributeAccessIssue]
             conn.close()
-            raise DatabaseError(
+            raise errors.DatabaseError(
                 "Wrong key, or the database file is corrupted."
             ) from None
 

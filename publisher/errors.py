@@ -11,4 +11,4 @@ class PublisherError(Exception):
 
 
 class DatabaseError(PublisherError):
-    """Raised when the database cannot be opened or unlocked."""
+    """Raised when the database key is wrong or the database file is corrupted."""
