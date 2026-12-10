@@ -902,14 +902,14 @@ def test_database_fault_during_auth_returns_internal_error(stub, tmp_path, monke
         "sqlite://",
         creator=db._make_sqlcipher3_creator(str(corrupt_db), b"\x00" * 32),
     )
-    monkeypatch.setattr(db, "_session_factory", sessionmaker(bind=engine))
-
-    error = rpc_error(
-        stub,
-        "GetOAuth2AuthorizationUrl",
-        publisher_pb2.GetOAuth2AuthorizationUrlRequest(),
-        metadata=metadata,
-    )
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "_session_factory", sessionmaker(bind=engine))
+        error = rpc_error(
+            stub,
+            "GetOAuth2AuthorizationUrl",
+            publisher_pb2.GetOAuth2AuthorizationUrlRequest(),
+            metadata=metadata,
+        )
 
     assert error.code() == grpc.StatusCode.INTERNAL
     assert "Wrong key" not in error.details()
