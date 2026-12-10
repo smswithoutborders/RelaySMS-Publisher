@@ -1,9 +1,9 @@
 # Resource caps, hardening and ClickHouse settings for Foundry's generated
 # pours/deployment/compose.yaml, which foundryctl cast overwrites.
 #
-# Service names come from casting.yaml's metadata.name
-# (relaysms-publisher-signoz). If `docker compose up -d` errors about an
-# unknown service, list the generated names with:
+# The prefixed service names come from casting.yaml's metadata.name
+# (relaysms-publisher-signoz). If `docker compose up -d` says a service has
+# neither an image nor a build context, list the generated names with:
 #   docker compose -f pours/deployment/compose.yaml config --services
 services:
   ingester:
@@ -21,7 +21,9 @@ services:
   relaysms-publisher-signoz-telemetrystore-clickhouse-0-0:
     volumes:
       # Relative to pours/deployment/, the first compose file's directory.
-      - ../../observability/signoz/clickhouse-config.xml:/etc/clickhouse-server/config.d/relaysms.xml:ro
+      # conf.d, not config.d: with Foundry's config-0-0.yaml, ClickHouse only
+      # merges conf.d and config-0-0.d.
+      - ../../observability/signoz/clickhouse-config.xml:/etc/clickhouse-server/conf.d/relaysms.xml:ro
     mem_limit: 6g
     mem_reservation: 2g
     security_opt:
