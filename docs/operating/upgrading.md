@@ -35,6 +35,8 @@ If the update changed the nginx template, which `sudo git diff --stat ORIG_HEAD 
 sudo ./manage.sh nginx
 ```
 
+If SigNoz runs on this server and the update changed its override or ClickHouse settings, which `sudo git diff --stat ORIG_HEAD HEAD -- observability/signoz` lists, run the `docker compose` command in [Changing the SigNoz configuration](observability.md#changing-the-signoz-configuration).
+
 If you edited tracked files that the update changes, `update` refuses to pull. Discard the edits or `git stash` them, then run `update` again.
 
 ## Roll back
