@@ -100,6 +100,8 @@ class CloneProgress(RemoteProgress):
                 leave=False,
                 disable=None,
             )
+        elif self.pbar and op_code & self.BEGIN and max_count:
+            self.pbar.reset(total=float(max_count))
         if self.pbar:
             self.pbar.n = cur_count
             self.pbar.refresh()
